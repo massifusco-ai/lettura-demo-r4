@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="it"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Lettore privato</title>
+<style>body{margin:2rem;font:1.1rem system-ui}</style>
+</head><body><p role="status" id="stato">Apertura del documento…</p>
+<script>
+'use strict';
+async function openDocument() {
+    const fragment = location.hash.slice(1);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(fragment)) throw Error('Il link è incompleto.');
+    const base64 = fragment.replaceAll('-', '+').replaceAll('_', '/') + '=';
+    const raw = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const reply = await fetch('./contenuto.bin', { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!reply.ok) throw Error('Il documento non è disponibile.');
+    const sealed = new Uint8Array(await reply.arrayBuffer());
+    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.subarray(0, 12) }, key, sealed.subarray(12));
+    const html = new TextDecoder('utf-8', { fatal: true }).decode(data);
+    document.open();
+    document.write(html);
+    document.close();
+}
+openDocument().catch(error => {
+    document.getElementById('stato').textContent = error.name === 'OperationError' ? 'Impossibile decifrare il documento con questo link.' : error.message;
+});
+</script></body></html>
